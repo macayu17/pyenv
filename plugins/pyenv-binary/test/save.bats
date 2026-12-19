@@ -49,6 +49,24 @@ platform() {
   assert_line 0 "3.12.7/"
 }
 
+@test "archives a linked package with its internal symlinks intact" {
+  local package="$PYENV_ROOT/binaries/3.14.7-ubuntu-24.04-x86_64"
+  local out="$BATS_TEST_TMPDIR/dist"
+  mkdir -p "$package/bin" "$PYENV_ROOT/versions"
+  ln -s "$package" "$PYENV_ROOT/versions/3.14.7"
+  echo "${package##*/}" > "$package/.pyenv-binary"
+  touch "$package/bin/tool"
+  ln -s tool "$package/bin/alias"
+
+  run pyenv-binary-save 3.14.7 "$out" --name custom
+  assert_success
+  grep -Fx "build_prefix=$package" "$out/custom.meta"
+  tar -xJf "$out/custom.tar.xz" -C "$out"
+  [ -f "$out/${package##*/}/bin/tool" ]
+  [ -L "$out/${package##*/}/bin/alias" ]
+  [ ! -e "$out/${package##*/}/.pyenv-binary" ]
+}
+
 @test "uses an explicit package name" {
   create_version "3.12.7"
   local out="${BATS_TEST_TMPDIR}/dist"

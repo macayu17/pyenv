@@ -5,8 +5,9 @@
 # Usage: pyenv binary install <version>
 #
 #   Resolves <version> like `pyenv install' does, then installs the package
-#   that `pyenv binary find' reports for it from pyenv.github.io. Ordinary
-#   `pyenv install' is unchanged.
+#   that `pyenv binary find' reports for it from pyenv.github.io into
+#   `$PYENV_ROOT/binaries' and links <version> to it. Ordinary `pyenv install'
+#   is unchanged.
 #
 set -euo pipefail
 [ -n "${PYENV_DEBUG:-}" ] && set -x
@@ -24,10 +25,57 @@ version="$(pyenv-latest -f -k "$1")"
 selection="$(pyenv-binary-find "$version")"
 IFS=$'\t' read -r entry expected_sha <<< "$selection"
 
+link="$PYENV_ROOT/versions/$version"
+if [ -e "$link" ] || [ -L "$link" ]; then
+  echo "pyenv-binary: version \`$version' already exists" >&2
+  exit 1
+fi
+mkdir -p "$PYENV_ROOT/binaries"
+prefix="$(cd -P "$PYENV_ROOT/binaries" && printf '%s/%s' "$PWD" "$entry")"
+# Only one installer can claim this entry.
+mkdir "$prefix"
+
+tmpdir=
+marker="$prefix/.pyenv-binary"
+
+owns_package() {
+  [[ -f "$marker" && ! -L "$marker" && "$(<"$marker")" = "$entry $$" ]]
+}
+
+cleanup() {
+  if [ -n "$tmpdir" ]; then
+    rm -rf "$tmpdir"
+  fi
+  if owns_package; then
+    if [ "$link" -ef "$prefix" ]; then rm -f "$link"; fi
+    rm -rf "$prefix"
+  fi
+}
+trap cleanup EXIT
+# Let `pyenv-install' finish before cleaning up after it
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+# Uninstall can distinguish a running installer from an interrupted one.
+echo "$entry $$" > "$marker"
+# Link before installing so that all `after_install' hooks can use the version
+pyenv-link-version --quiet "$prefix" "$version"
+
+install_definition() {
+  _PYENV_BINARY_PREFIX="$prefix" pyenv-install "$1:$version"
+  # A custom definition may recreate the prefix, but must not replace another installation.
+  if [[ -L "$prefix" || -L "$marker" || ! "$link" -ef "$prefix" ]] ||
+     { [ -e "$marker" ] && ! owns_package; }; then
+    echo "pyenv-binary: $version was replaced during installation" >&2
+    exit 1
+  fi
+  echo "$entry" > "$marker"
+  exit
+}
+
 for definition in "$PYENV_ROOT"/plugins/*/share/pyenv-binary/definitions/"$entry"; do
   [ -f "$definition" ] || continue
-  pyenv-install "$definition:$version"
-  exit
+  install_definition "$definition"
 done
 
 if ! [[ "$expected_sha" =~ ^[0-9a-fA-F]{64}$ ]]; then
@@ -36,7 +84,6 @@ if ! [[ "$expected_sha" =~ ^[0-9a-fA-F]{64}$ ]]; then
 fi
 expected_sha="$(printf '%s' "$expected_sha" | tr '[:upper:]' '[:lower:]')"
 tmpdir="$(mktemp -d)"
-trap 'rm -rf "$tmpdir"' EXIT
 base_url="https://pyenv.github.io/pythons/binaries"
 
 curl -fsSL -o "$tmpdir/$entry" "$base_url/$entry"
@@ -54,4 +101,4 @@ if [ "$actual_sha" != "$expected_sha" ]; then
   echo "pyenv-binary: checksum mismatch for $entry" >&2
   exit 1
 fi
-pyenv-install "$tmpdir/$entry:$version"
+install_definition "$tmpdir/$entry"

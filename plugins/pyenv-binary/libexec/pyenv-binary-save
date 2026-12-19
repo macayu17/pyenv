@@ -81,6 +81,10 @@ if [ ! -d "${prefix}/bin" ]; then
   echo "pyenv-binary: version \`${version}' is not installed" >&2
   exit 1
 fi
+if [ -L "$prefix" ] && [ -f "$prefix/.pyenv-binary" ]; then
+  # Follow only the version link, preserving symlinks within the archive.
+  prefix="$(cd "$prefix" && pwd -P)"
+fi
 
 eval "$(python-build --lib)"
 detect_platform
@@ -138,7 +142,8 @@ package_name="${package_name:-${version}-${platform}}"
 archive="${package_name}.tar.xz"
 metadata="${package_name}.meta"
 
-tar -C "$(dirname "$prefix")" -cJf "${output_dir}/${archive}" "$(basename "$prefix")"
+tar -C "${prefix%/*}" --exclude="${prefix##*/}/.pyenv-binary" \
+  -cJf "${output_dir}/${archive}" -- "${prefix##*/}"
 
 {
   echo "# pyenv-binary metadata"
