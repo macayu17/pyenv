@@ -69,7 +69,8 @@ jobs:
           grep -Fx "build_prefix=$package" "$out/saved.meta"
           grep '^dep=' "$out/saved.meta"
           pyenv binary generate-installer "$out/saved.meta" --archive-url "file://$out/saved.tar.xz" -o "$out/definition"
-          pyenv install "$out/definition:restored"
+          # aria2c on the runner cannot read file:// URLs
+          PYTHON_BUILD_HTTP_CLIENT=curl pyenv install "$out/definition:restored"
           test ! -e "$PYENV_ROOT/versions/restored/.pyenv-binary"
           PYENV_VERSION=restored pyenv exec python -c 'import sqlite3, ssl, sys; print(sys.prefix, ssl.OPENSSL_VERSION)'
       - name: Check pyenv-virtualenv and removal of the last link
