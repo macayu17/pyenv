@@ -1,0 +1,106 @@
+name: Binary storage on macOS
+on:
+  push:
+    branches: [ci/2334-storage-macos-15]
+
+permissions:
+  contents: read
+
+jobs:
+  storage:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      entry: 3.14.7-macos-15-arm64
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_UPGRADE: 1
+      XZ_OPT: -0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the runner and install dependencies
+        run: |
+          sw_vers
+          uname -m
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          /bin/bash --version
+          brew install gdbm gettext mpdecimal openssl@3 readline tcl-tk@8 xz zstd
+          root="$(cd -P "$RUNNER_TEMP" && pwd)/pyenv-root"
+          mkdir -p "$root/plugins" "$root/cache"
+          echo "PYENV_ROOT=$root" >> "$GITHUB_ENV"
+          echo "package=$root/binaries/$entry" >> "$GITHUB_ENV"
+          echo "version=$root/versions/3.14.7" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/bin" >> "$GITHUB_PATH"
+      - name: Run the binary and link suites on stock macOS Bash
+        id: suites
+        continue-on-error: true
+        run: |
+          make bats
+          PATH="/bin:/usr/bin:$PATH" ./bats/bin/bats plugins/pyenv-binary/test plugins/pyenv-link/test
+      - name: Install the published package and check relocation
+        id: install
+        run: |
+          set -euxo pipefail
+          pyenv binary find 3.14.7
+          pyenv binary install 3.14.7
+          test "$(readlink "$version")" = "$package"
+          test -f "$package/.pyenv-binary"
+          pyenv versions
+          test "$(pyenv latest 3.14)" = 3.14.7
+          PYENV_VERSION=3.14.7 pyenv exec python -c 'import ctypes, decimal, sqlite3, ssl, sys; print(sys.version, ssl.OPENSSL_VERSION); assert sys.version_info[:3] == (3, 14, 7)'
+          PYENV_VERSION=3.14.7 pyenv exec python -m pip --version
+          otool -L "$package/bin/python3.14" "$package"/lib/python3.14/lib-dynload/_ssl*.so | tee "$RUNNER_TEMP/loads"
+          if grep -F '/Users/runner/work/pyenv/pyenv/versions/' "$RUNNER_TEMP/loads"; then exit 1; fi
+          if pyenv binary install 3.14.7; then exit 1; fi
+          test -x "$version/bin/python"
+      - name: Save and reinstall with the script fix from PR 3723
+        id: save
+        continue-on-error: true
+        run: |
+          set -euxo pipefail
+          fix=e0c3551a6023786a34560ec6397db3b27fe1c7b5
+          git fetch --no-tags --depth=2 origin "$fix"
+          git diff "$fix^" "$fix" | git apply -
+          ./bats/bin/bats plugins/pyenv-binary/test/save.bats
+          out="$RUNNER_TEMP/dist"
+          pyenv binary save 3.14.7 "$out" --name saved
+          grep -Fx "build_prefix=$package" "$out/saved.meta"
+          grep '^dep=' "$out/saved.meta"
+          pyenv binary generate-installer "$out/saved.meta" --archive-url "file://$out/saved.tar.xz" -o "$out/definition"
+          pyenv install "$out/definition:restored"
+          test ! -e "$PYENV_ROOT/versions/restored/.pyenv-binary"
+          PYENV_VERSION=restored pyenv exec python -c 'import sqlite3, ssl, sys; print(sys.prefix, ssl.OPENSSL_VERSION)'
+      - name: Check pyenv-virtualenv and removal of the last link
+        run: |
+          set -euxo pipefail
+          plugin="$PYENV_ROOT/plugins/pyenv-virtualenv"
+          git init -q "$plugin"
+          git -C "$plugin" fetch --depth=1 https://github.com/pyenv/pyenv-virtualenv.git 9f25f63e6f6fad34c4b67c7ef3bf6924f4560e30
+          git -C "$plugin" checkout -q --detach FETCH_HEAD
+          pyenv virtualenv 3.14.7 example
+          PYENV_VERSION=example pyenv exec python -c 'import sys, ssl; print(sys.prefix); assert sys.prefix != sys.base_prefix'
+          if printf 'y\nn\n' | pyenv uninstall 3.14.7; then exit 1; fi
+          test -d "$PYENV_ROOT/versions/example"
+          test -d "$version"
+          pyenv link version "$package" alias
+          pyenv uninstall -f alias
+          test -d "$package"
+          pyenv uninstall -f 3.14.7
+          test ! -L "$PYENV_ROOT/versions/example"
+          test ! -L "$version"
+          test ! -e "$package"
+      - name: Check the restored interpreter after removing the original
+        if: steps.save.outcome == 'success'
+        run: |
+          PYENV_VERSION=restored pyenv exec python -c 'import ctypes, sqlite3, ssl, sys; print(sys.prefix, ssl.OPENSSL_VERSION)'
+          pyenv uninstall -f restored
+      - name: Require both test suites and the archive round trip to pass
+        if: always()
+        env:
+          SUITES: ${{ steps.suites.outcome }}
+          SAVE: ${{ steps.save.outcome }}
+        run: |
+          test "$SUITES" = success
+          test "$SAVE" = success
