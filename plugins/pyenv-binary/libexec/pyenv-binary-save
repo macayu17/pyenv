@@ -83,12 +83,7 @@ if [ ! -d "${prefix}/bin" ]; then
 fi
 if [ -L "$prefix" ]; then
   # Follow the version link without dereferencing links inside the archive.
-  target="$(cd "$prefix" && pwd -P)"
-  if [ ! "$target" -ef "$prefix" ]; then
-    echo "pyenv-binary: cannot resolve $prefix" >&2
-    exit 1
-  fi
-  prefix="$target"
+  prefix="$(cd "$prefix" && pwd -P)"
 fi
 
 eval "$(python-build --lib)"
@@ -147,7 +142,7 @@ package_name="${package_name:-${version}-${platform}}"
 archive="${package_name}.tar.xz"
 metadata="${package_name}.meta"
 
-tar -C "${prefix%/*}" -cJf "${output_dir}/${archive}" -- "${prefix##*/}"
+tar -C "$(dirname "$prefix")" -cJf "${output_dir}/${archive}" "$(basename "$prefix")"
 
 {
   echo "# pyenv-binary metadata"

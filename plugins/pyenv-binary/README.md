@@ -51,10 +51,8 @@ pyenv binary install 3.14.7
 `pyenv versions` shows the installed build, for example
 `3.14.7 --> /home/user/.pyenv/binaries/3.14.7-ubuntu-24.04-x86_64`.
 
-`pyenv binary install` refuses to overwrite an existing version or package.
-Reserve `$(pyenv root)/binaries` for pyenv. Removing the last version link
-with `pyenv uninstall` also deletes the package. If a virtualenv uses that
-version link, remove the other links first.
+`pyenv uninstall` also deletes the package once no other version links to it.
+Don't keep your own files in `$(pyenv root)/binaries`.
 
 A definition with the selected package entry's name in a plugin's
 `share/pyenv-binary/definitions` directory overrides the published definition.

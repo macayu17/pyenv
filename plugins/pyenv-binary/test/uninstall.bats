@@ -15,13 +15,13 @@ _setup() {
 
   run pyenv-uninstall -f 3.14.7
   assert_success "pyenv: 3.14.7 uninstalled"
-  [ -d "$PYENV_ROOT/versions/.work/bin" ]
-  [ ! -L "$PYENV_ROOT/versions/3.14.7" ]
+  assert [ -d "$PYENV_ROOT/versions/.work/bin" ]
+  assert [ ! -L "$PYENV_ROOT/versions/3.14.7" ]
 
   run pyenv-uninstall -f .work
   assert_success "pyenv: .work uninstalled"
-  [ ! -e "$package" ]
-  [ ! -L "$PYENV_ROOT/versions/.work" ]
+  assert [ ! -e "$package" ]
+  assert [ ! -L "$PYENV_ROOT/versions/.work" ]
 }
 
 @test "uninstalling a shared version cannot break a virtualenv link" {
@@ -34,7 +34,7 @@ _setup() {
   assert_failure "pyenv-binary: remove virtualenv \`foo' or the other version links first"
   run pyenv-uninstall -f work
   assert_success
-  [ -d "$versions/foo" ]
+  assert [ -d "$versions/foo" ]
 }
 
 @test "keeps the target of a version linked from elsewhere" {
@@ -43,9 +43,9 @@ _setup() {
 
   run pyenv-uninstall -f copy 3.14.7
   assert_success
-  [ -d "$BATS_TEST_TMPDIR/copy" ]
-  [ ! -L "$PYENV_ROOT/versions/copy" ]
-  [ ! -e "$package" ]
+  assert [ -d "$BATS_TEST_TMPDIR/copy" ]
+  assert [ ! -L "$PYENV_ROOT/versions/copy" ]
+  assert [ ! -e "$package" ]
 }
 
 @test "uninstall -f cleans up a dangling binary link after a failed rehash" {
@@ -56,6 +56,6 @@ _setup() {
   assert_equal 5 "$status"
   run pyenv-uninstall -f 3.14.7 external
   assert_success
-  [ ! -L "$PYENV_ROOT/versions/3.14.7" ]
-  [ -L "$PYENV_ROOT/versions/external" ]
+  assert [ ! -L "$PYENV_ROOT/versions/3.14.7" ]
+  assert [ -L "$PYENV_ROOT/versions/external" ]
 }

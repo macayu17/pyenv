@@ -162,7 +162,7 @@ create_definition() {
   echo "$1" > "$dir/3.14.7-ubuntu-24.04-x86_64"
 }
 
-@test "installs into the physical package directory and links the version before user hooks" {
+@test "installs into binaries and links the version before user hooks" {
   create_definition 'echo "$PREFIX_PATH" > "$PREFIX_PATH/prefix"'
   mkdir "$BATS_TEST_TMPDIR/packages"
   ln -s "$BATS_TEST_TMPDIR/packages" "$PYENV_ROOT/binaries"
@@ -185,7 +185,7 @@ SH
   rm "$PYENV_HOOK_PATH/install/fail.bash"
   run pyenv-binary-install 3.14.7
   assert_success
-  [ -d "$PYENV_ROOT/versions/3.14.7/bin" ]
+  assert [ -d "$PYENV_ROOT/versions/3.14.7/bin" ]
 }
 
 @test "a failed installation leaves neither a package nor a version" {
@@ -194,7 +194,7 @@ SH
   run pyenv-binary-install 3.14.7
   assert_failure
   assert_equal "" "$(ls -A "$PYENV_ROOT/binaries")"
-  [ ! -L "$PYENV_ROOT/versions/3.14.7" ]
+  assert [ ! -L "$PYENV_ROOT/versions/3.14.7" ]
 }
 
 @test "does not overwrite an existing version or package" {
@@ -209,13 +209,13 @@ SH
   done
 }
 
-@test "keeps a version created during installation and removes the unlinked package" {
+@test "removes the package if it cannot be linked" {
   create_definition 'mkdir -p "$PREFIX_PATH/bin" "$PYENV_ROOT/versions/3.14.7"'
 
   run pyenv-binary-install 3.14.7
   assert_failure "Version 3.14.7 already exists"
-  [ -d "$PYENV_ROOT/versions/3.14.7" ]
-  [ ! -e "$PYENV_ROOT/binaries/3.14.7-ubuntu-24.04-x86_64" ]
+  assert [ -d "$PYENV_ROOT/versions/3.14.7" ]
+  assert [ ! -e "$PYENV_ROOT/binaries/3.14.7-ubuntu-24.04-x86_64" ]
 }
 
 @test "an installation started by a hook uses its own prefix" {
@@ -227,6 +227,6 @@ SH
 
   run pyenv-binary-install 3.14.7
   assert_success
-  [ -d "$PYENV_ROOT/versions/nested/bin" ]
-  [ ! -L "$PYENV_ROOT/versions/nested" ]
+  assert [ -d "$PYENV_ROOT/versions/nested/bin" ]
+  assert [ ! -L "$PYENV_ROOT/versions/nested" ]
 }

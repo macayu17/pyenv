@@ -32,7 +32,7 @@ for path in "$PYENV_ROOT/versions/$version" "$PYENV_ROOT/binaries/$entry"; do
 done
 mkdir -p "$PYENV_ROOT/binaries"
 
-# Link the version before other after_install hooks use it.
+# Link the version before other after_install hooks use it
 export PYENV_HOOK_PATH="${BASH_SOURCE%/*}/../pyenv.d:$PYENV_HOOK_PATH"
 
 for definition in "$PYENV_ROOT"/plugins/*/share/pyenv-binary/definitions/"$entry"; do

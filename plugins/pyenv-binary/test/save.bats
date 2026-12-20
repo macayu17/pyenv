@@ -58,7 +58,7 @@ platform() {
   run pyenv-binary-save "3.12.7" "$out" --name custom
   assert_success
   tar -xJf "$out/custom.tar.xz" -C "$out"
-  [ -d "$out/3.12.7-custom/bin" ]
+  assert [ -d "$out/3.12.7-custom/bin" ]
   grep -Fx "build_prefix=$package" "$out/custom.meta"
 }
 
