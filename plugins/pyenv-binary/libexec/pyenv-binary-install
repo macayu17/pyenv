@@ -25,31 +25,20 @@ version="$(pyenv-latest -f -k "$1")"
 selection="$(pyenv-binary-find "$version")"
 IFS=$'\t' read -r entry expected_sha <<< "$selection"
 
-package="$PYENV_ROOT/binaries/$entry"
-for path in "$PYENV_ROOT/versions/$version" "$package"; do
+for path in "$PYENV_ROOT/versions/$version" "$PYENV_ROOT/binaries/$entry"; do
   if [ -e "$path" ] || [ -L "$path" ]; then
     echo "pyenv-binary: $path already exists" >&2
     exit 1
   fi
 done
+mkdir -p "$PYENV_ROOT/binaries"
 
-install_definition() {
-  local status
-  mkdir -p "$PYENV_ROOT/binaries"
-  mkdir "$package"
-
-  # Link the version before other after_install hooks use it.
-  PYENV_HOOK_PATH="${BASH_SOURCE%/*}/../pyenv.d:$PYENV_HOOK_PATH" pyenv-install "$1:$version" || {
-    status=$?
-    # A before_install hook can fail before python-build runs.
-    rmdir "$package" 2>/dev/null || true
-    return "$status"
-  }
-}
+# Link the version before other after_install hooks use it.
+export PYENV_HOOK_PATH="${BASH_SOURCE%/*}/../pyenv.d:$PYENV_HOOK_PATH"
 
 for definition in "$PYENV_ROOT"/plugins/*/share/pyenv-binary/definitions/"$entry"; do
   [ -f "$definition" ] || continue
-  install_definition "$definition"
+  pyenv-install "$definition:$version"
   exit
 done
 
@@ -77,4 +66,4 @@ if [ "$actual_sha" != "$expected_sha" ]; then
   echo "pyenv-binary: checksum mismatch for $entry" >&2
   exit 1
 fi
-install_definition "$tmpdir/$entry"
+pyenv-install "$tmpdir/$entry:$version"
