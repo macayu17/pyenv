@@ -97,6 +97,17 @@ use_zypper() {
   "${sudo[@]}" zypper --non-interactive install "${prerequisites[@]}" ${all:+"${optional[@]}"}
 }
 
+use_apk() {
+  prerequisites=(
+    git build-base libffi-dev openssl-dev bzip2-dev zlib-dev xz-dev readline-dev
+    sqlite-dev tk-dev zstd-dev util-linux-dev
+  )
+  optional=(gdbm-dev mpdecimal-dev)
+
+  set_sudo
+  "${sudo[@]}" apk add "${prerequisites[@]}" ${all:+"${optional[@]}"}
+}
+
 set_sudo() {
   if [ "$(id -u)" -eq 0 ]; then
     sudo=()
@@ -119,6 +130,8 @@ elif [[ $distro_name == "arch" ]] && command -v pacman >/dev/null; then
 elif [[ $distro_name == "opensuse-leap" || $distro_name == "opensuse-tumbleweed" ]] &&
   command -v zypper >/dev/null; then
   use_zypper
+elif [[ $distro_name == "alpine" ]] && command -v apk >/dev/null; then
+  use_apk
 # Not limited to Debian and Ubuntu since their derivatives have other names.
 elif command -v apt-get >/dev/null; then
   use_apt

@@ -22,6 +22,9 @@ libnsl2 libzstd-devel"
 ncurses-devel readline-devel zlib-devel tk-devel libffi-devel sqlite3-devel \
 make findutils patch gawk libzstd-devel libuuid-devel"
 
+  prerequisites_alpine="git build-base libffi-dev openssl-dev bzip2-dev zlib-dev \
+xz-dev readline-dev sqlite-dev tk-dev zstd-dev util-linux-dev"
+
   stub_detect_platform
 }
 
@@ -218,22 +221,50 @@ echo 'detect_platform() {
   unstub id
 }
 
-@test "ignores dnf, pacman, and zypper on unsupported distros" {
+@test "installs with apk on Alpine Linux" {
+  stub_detect_platform "alpine 3.25.1"
+  stub id '-u : echo 1000'
+  stub apk
+  stub sudo 'echo "$@"'
+
+  run pyenv-install-prerequisites
+
+  assert_success "apk add ${prerequisites_alpine}"
+  unstub sudo
+  unstub apk
+  unstub id
+}
+
+@test "installs optional prerequisites with --all on Alpine Linux" {
+  stub_detect_platform "alpine 3.25.1"
+  stub id '-u : echo 0'
+  stub apk "add ${prerequisites_alpine} gdbm-dev mpdecimal-dev : true"
+
+  run pyenv-install-prerequisites --all
+
+  assert_success
+  unstub apk
+  unstub id
+}
+
+@test "ignores dnf, pacman, zypper, and apk on unsupported distros" {
   stub_detect_platform "almalinux 9.8"
   stub dnf
   stub pacman
   stub zypper
+  stub apk
 
   PATH="$(path_without apt-get)" run pyenv-install-prerequisites
 
   assert_failure "pyenv: installing build prerequisites is not supported on this system"
+  unstub apk
   unstub zypper
   unstub pacman
   unstub dnf
 }
 
 @test "fails when no supported package manager is available" {
-  PATH="$(path_without apt-get dnf pacman zypper)" run pyenv-install-prerequisites
+  PATH="$(path_without apt-get dnf pacman zypper apk)" run pyenv-install-prerequisites
 
   assert_failure "pyenv: installing build prerequisites is not supported on this system"
 }
